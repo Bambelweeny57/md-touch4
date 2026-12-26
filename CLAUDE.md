@@ -26,10 +26,10 @@ reference other emulators and docs, no copied cores. Games are the user's own an
 ## Open questions, first things to do
 - Toolchain: which ESP-IDF supports this board's chip revision, and whether through PlatformIO.
 - **Speed is the risk:** 68000 + Z80 + VDP + YM2612 at 50 (PAL) or 59.92 (NTSC) frames a second on two cores. Measure early.
-- Which way up (the user asked 2026-12-26; proposed, not yet decided): **upright first**, 320 x 224 at 1.5x = 480 x 336 with
-  464 lines below for the controls, and no turning. On its side as a setting: 2x = 640 x 448, bigger and sharper, but only
-  80 pixels (about 9 mm) at each side, and every frame has to be turned: for a USB joypad.
-  1.5x is not a whole number: try blending. The P4's PPA can scale and rotate in hardware: measure it.
+- Which way up (user, 2026-12-26): **try landscape first, but measure things first**. 320 x 224 at 2x = 640 x 448, exact
+  pixels; every frame has to be turned (the P4's PPA can scale and rotate in hardware: measure it). Only 80 pixels, about
+  9 mm, are left at each side, so touch controls will lie over the picture: try how that feels. Portrait is the
+  alternative: 1.5x = 480 x 336 (not a whole number: blend), no turning, 464 lines below for the controls.
 - Can the LCD run at exactly the console's rate, as on zx-touch7?
 
 ## Plan
