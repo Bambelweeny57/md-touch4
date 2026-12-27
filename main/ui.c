@@ -1,5 +1,6 @@
 #include "ui.h"
 #include "audio.h"
+#include "buttons.h"
 #include "controls.h"
 #include "display.h"
 #include "machine.h"
@@ -44,6 +45,7 @@ static volatile uint32_t press_buttons;
 static const char *volatile wanted;             // from ui_load, and what came of it
 static const char *volatile wanted_problem;
 static volatile bool close_menu;
+static bool real_pad;                           // played with real buttons: no controls over the picture
 static unsigned saved;                          // settings_changes() when the settings were as on the card
 
 // ---- Showing. In the show task
@@ -93,7 +95,7 @@ static void use_settings(void)
     static int volume = -1, brightness = -1;
     if (volume != setting(SET_VOLUME)) audio_set_volume(volume = setting(SET_VOLUME));
     if (brightness != setting(SET_BRIGHTNESS)) display_backlight(light[brightness = setting(SET_BRIGHTNESS)]);
-    controls_shown = setting(SET_CONTROLS);
+    controls_shown = setting(SET_CONTROLS) && !real_pad;
     draw_controls(0, true);
 }
 
@@ -166,6 +168,48 @@ static void draw_readout(void)
 
 // ---- The task
 
+static void act(menu_action_t action)       // what the menu wants done
+{
+    if (action == MENU_RESET) machine_reset();
+    if (action == MENU_OPEN_GAMES) menu_games(&menu, STORAGE_ROOT, GAMES_FOLDER, check_card());
+    if (action == MENU_LOAD) load_chosen();
+    if (menu.view == MENU_CLOSED) save_settings();
+    machine_pause(menu_pauses(&menu));
+}
+
+// Real buttons go to the menu while it is open, else to the game. Returns those for the game
+static uint32_t use_buttons(uint32_t down)
+{
+    static const struct { uint32_t bits; menu_key_t key; } keys[] = {
+        { BUTTON_MENU, MENU_KEY_MENU }, { PAD_UP, MENU_KEY_UP }, { PAD_DOWN, MENU_KEY_DOWN }, { PAD_LEFT, MENU_KEY_LEFT },
+        { PAD_RIGHT, MENU_KEY_RIGHT }, { PAD_A | PAD_C | PAD_START, MENU_KEY_OK }, { PAD_B, MENU_KEY_BACK },
+    };
+    static const uint32_t cross = PAD_UP | PAD_DOWN | PAD_LEFT | PAD_RIGHT;
+    static uint32_t before, kept;           // kept from the game until let go: they were for the menu
+    static int held;
+    uint32_t fresh = down & ~before;
+    held = down & cross && down == before ? held + 1 : 0;
+    before = down;
+    if (held == 400 / POLL_MS) {            // the cross repeats
+        fresh = down & cross;
+        held -= 90 / POLL_MS;
+    }
+    if (fresh && !real_pad) {
+        real_pad = true;
+        controls_shown = false;
+    }
+    if (menu.view != MENU_CLOSED || fresh & BUTTON_MENU) {
+        kept |= down;
+        for (int i = 0; i < (int)(sizeof keys / sizeof *keys); i++)
+            if (fresh & keys[i].bits) {
+                act(menu_key(&menu, keys[i].key));
+                break;
+            }
+    }
+    kept &= down;
+    return down & ~kept & ~BUTTON_MENU;
+}
+
 static void ui_task(void *arg)
 {
     enum { NOBODY, TO_MENU, TO_PAD } touch = NOBODY;    // who has the fingers, until all are up
@@ -180,23 +224,22 @@ static void ui_task(void *arg)
             n = --tap_polls ? 1 : 0;
         }
         const bool six = setting(SET_BUTTONS);
+        if (n > 0 && real_pad) {                // a finger: the controls come back
+            real_pad = false;
+            controls_shown = setting(SET_CONTROLS);
+        }
         if (n > 0 && touch == NOBODY)
             touch = menu.view == MENU_CLOSED && controls_shown && controls_want(&points[0], six) ? TO_PAD : TO_MENU;
         if (n >= 0 && touch == TO_PAD) {
             buttons = controls_buttons(points, n, six);
             draw_controls(buttons, false);
         } else if (n >= 0 && touch == TO_MENU) {
-            const menu_action_t action = menu_update(&menu, points, n);
-            if (action == MENU_RESET) machine_reset();
-            if (action == MENU_OPEN_GAMES) menu_games(&menu, STORAGE_ROOT, GAMES_FOLDER, check_card());
-            if (action == MENU_LOAD) load_chosen();
-            if (menu.view == MENU_CLOSED) save_settings();
-            machine_pause(menu_pauses(&menu));
+            act(menu_update(&menu, points, n));
         }
         if (n == 0) touch = NOBODY;
         uint32_t from_pc = 0;
         if (press_polls > 0) { press_polls--; from_pc = press_buttons; }
-        machine_set_pad(buttons | from_pc);
+        machine_set_pad(buttons | use_buttons(buttons_read() | from_pc));
         if (wanted) {
             wanted_problem = files_kind_of(wanted) == FILE_GAME ? load(wanted) : "not a game";
             close_menu |= !wanted_problem;
@@ -239,6 +282,7 @@ static void *psram(size_t n) { return heap_caps_aligned_calloc(ALIGN, 1, ROUND(n
 esp_err_t ui_init(i2c_master_bus_handle_t bus)
 {
     settings_defaults();
+    buttons_init();
     gfx_init(font_bin, logo_bin);
     if (touch_init(bus) != ESP_OK) ESP_LOGE(TAG, "no touch");
     uint16_t *bar = psram(MENU_W * MENU_BAR_H * 2), *page = psram(MENU_W * MENU_PAGE_H * 2);

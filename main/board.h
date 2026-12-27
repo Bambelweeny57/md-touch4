@@ -27,3 +27,19 @@
 #define PIN_SD_D1       40
 #define PIN_SD_D2       41
 #define PIN_SD_D3       42
+
+// Real buttons, each from its pin of the 40 pin header to GND (the chip pulls the pins up). Not used for them: 34, 35, 37, 38
+// (start-up, BOOT, the PC's cable), 46-48 (on the SD card's supply), 2 (perhaps joined to the touch chip by R35); 21 is free
+#define PIN_BUTTON_UP       3
+#define PIN_BUTTON_DOWN     4
+#define PIN_BUTTON_LEFT     5
+#define PIN_BUTTON_RIGHT    28
+#define PIN_BUTTON_MENU     22
+#define PIN_BUTTON_A        49
+#define PIN_BUTTON_B        50
+#define PIN_BUTTON_C        51
+#define PIN_BUTTON_START    52
+#define PIN_BUTTON_X        29
+#define PIN_BUTTON_Y        30
+#define PIN_BUTTON_Z        31
+#define PIN_BUTTON_MODE     32

@@ -22,6 +22,16 @@ reference other emulators and docs, no copied cores. Games are the user's own an
 - A game takes 7-13 ms of the 16.7 on core 1. Tested 2026-12-27: no late frames, no sound gaps, also in the heavy ones.
 - Saves: `<game>.srm` next to the game, written when the menu opens or the game changes. Settings: `/sd/md-touch4.cfg`.
 
+## Handheld (the user's plan, 2026-12-27): stripboard first, then a PCB on the 40 pin header, in a 3D printed shell
+- `main/buttons.c`: 13 buttons from header pins to GND, pins in `main/board.h` (with why not the others). No parts but the switches.
+  They also work the menu (A/C/START choose, B back, MENU opens and closes). A real button hides the touch controls, a finger brings
+  them back; the bar's Controls button turns them off for good. All 13 pins tested with `tools/link.py wire PIN`, not yet with switches.
+- The header has the Raspberry Pi's layout, so a Pi breakout board fits. Pi label for each button: UP 17, DOWN 27, LEFT 18, RIGHT 22,
+  MENU 24, A 6, B 13, C 19, START 26, X 10, Y 9, Z 11, MODE 12.
+- The board has a battery socket, charger, 5 V booster, power button and battery voltage on GPIO20 (1/3 of it). The header's 5V is
+  before the power switch: it seems to stay on when the board is off. From the schematic, not measured.
+- The OTG socket cannot power a pad. The user has a DualShock 4 (054C:09CC); the header's 5V, DM, DP and GND would do for a USB-A socket.
+
 ## Timing that games depend on (found the hard way: do not "simplify")
 - The H interrupt counter also counts line 0, and the vertical scroll is latched where a line begins (Beast, OutRun, FIFA, Galahad).
 - The V flag shows 28 clocks before the interrupt (Ex-Mutants). An irq caused by a register write comes one instruction later, and
@@ -45,8 +55,8 @@ reference other emulators and docs, no copied cores. Games are the user's own an
   with on the PC, not to build in.
 
 ## Not done
-- [ ] USB joypad on the "USB OTG" socket; second player
+- [ ] Handheld: real switches, the PCB, the shell, a battery gauge. USB joypad (needs a USB-A socket on the header); second player
 - [ ] FX Unit Yuki and Pier Solar do not start (homebrew with their own cartridge hardware). Zany Golf: no sound heard yet in its menus
 - [ ] FM: CSM mode, the first model's DAC step around zero; SSG-EG differs from ymfm in rare shapes
 - [ ] 68000: trace mode, exact address error frames. VDP: sprites one line late as on the chip, changes in the middle of a line
-- [ ] The user has not yet judged: the sound, the feel of the controls over the picture, 50 Hz games on this LCD
+- [ ] The user finds picture and sound very smooth (2026-12-27). Not yet judged: the feel of the controls over the picture, 50 Hz games on this LCD
