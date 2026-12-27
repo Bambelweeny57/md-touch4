@@ -4,7 +4,8 @@
 //   load size crc          (data) a game
 //   put size crc path      (data) a file onto the card
 //   picture | lcd          @d base64... lines, then @ok size crc: width, height (2 bytes each), RGB565
-//   pad buttons ms         hold these (PAD_ of md.h)
+//   pad buttons ms         hold these (PAD_ of md.h, BUTTON_MENU)
+//   wire pin ms            pulls a button's pin low, as if it were wired to GND
 //   tap x y ms             a finger on the LCD
 //   ls path | get path     of the SD card, from its root
 //   run path               a game from the card
@@ -14,6 +15,7 @@
 // Anything wrong: @error why
 #include "link.h"
 #include "board.h"
+#include "buttons.h"
 #include "display.h"
 #include "machine.h"
 #include "md.h"
@@ -130,6 +132,9 @@ static const char *command(const char *line)        // NULL: done, and answered
         if (!good) return "cannot write that file";
     } else if (sscanf(line, "pad %u %d", &buttons, &n) == 2) {
         ui_press(buttons, n);
+    } else if (sscanf(line, "wire %d %d", &x, &n) == 2) {
+        const char *problem = buttons_test(x, n);
+        if (problem) return problem;
     } else if (sscanf(line, "tap %d %d %d", &x, &y, &n) == 3) {
         ui_tap(x, y, n);
     } else if (!strncmp(line, "ls ", 3) || !strncmp(line, "get ", 4) || !strncmp(line, "run ", 4)) {

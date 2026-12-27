@@ -14,6 +14,7 @@ static const glass_t PANEL = { 0x303135, 0x1e1f22, 0x0d0e0f, 0x18191b, 0xd0d4dc,
 static const glass_t BUTTON = { 0x74777e, 0x3c3e43, 0x131416, 0x303237, 0xf4f6fa, 10, TEXT };
 static const glass_t SILVER = { 0xffffff, 0xd0d3d9, 0xa2a6ae, 0xe6e9ee, 0xffffff, 12, 0x0c0d0f };
 static const glass_t PRESSED = { 0x8a8e96, 0xacb0b8, 0xc6cad0, 0xf6f7f9, 0xffffff, 8, 0x0c0d0f };     // lit from below: pushed in
+static const glass_t FOCUS = { 0x9cccff, 0x3a84e6, 0x123f94, 0x2c72dc, 0xffffff, 12, TEXT };     // where the real buttons are
 static const glass_t DANGER = { 0xf48a80, 0xcc362e, 0x98120e, 0xd4342c, 0xffffff, 9, TEXT };
 static const glass_t OFF = { 0x28292c, 0x1f2022, 0x141516, 0x1c1d1f, 0xffffff, 2, DIM };
 
@@ -106,7 +107,7 @@ static void draw_bar_button(menu_t *m, int b)
     bool pressed = m->view == MENU_BAR && m->down == b && m->inside, sure = b == RESET && m->sure;
     bool on = b == CONTROLS && setting(SET_CONTROLS);
     back(g, (rect_t){ r.x, r.y, r.w, r.h + 3 });
-    const glass_t *look = pressed ? &PRESSED : sure ? &DANGER : on ? &SILVER : &BUTTON;
+    const glass_t *look = pressed ? &PRESSED : sure ? &DANGER : m->focus == b ? &FOCUS : on ? &SILVER : &BUTTON;
     const colour_t text = look->ink;
     r = face(g, r, look);
     gfx_text(g, (rect_t){ r.x, r.y + 6, r.w, 36 }, FONT_ICONS, ALIGN_CENTRE, text, bar_icons[b]);
@@ -136,12 +137,12 @@ static void draw_page_button(menu_t *m, int b)
     if (!page_has(m, b)) return;
     gfx_t *g = &m->page;
     rect_t r = button_rect(m, b), under = { r.x, r.y, r.w, r.h + 3 };
-    const glass_t *pressed = m->down == b && m->inside ? &PRESSED : NULL;
+    const glass_t *pressed = m->down == b && m->inside ? &PRESSED : m->focus == b ? &FOCUS : NULL;
     if (b < 2 * ROWS) {
         rect_t row = row_rect(b / 2);
         bool can = can_step(m, b);
         gfx_glass_inside(g, under, row.y, row.h, &PANEL);
-        const glass_t *look = !can ? &OFF : pressed ? pressed : &BUTTON;
+        const glass_t *look = pressed == &FOCUS ? pressed : !can ? &OFF : pressed ? pressed : &BUTTON;
         r = face(g, r, look);
         gfx_text(g, r, FONT_ICONS, ALIGN_CENTRE, look->ink, b & 1 ? ICON_RIGHT : ICON_LEFT);
         return;
@@ -223,12 +224,12 @@ static void draw_games_button(menu_t *m, int b)
     gfx_t *g = &m->page;
     rect_t r = games_rect(b);
     back(g, (rect_t){ r.x, r.y, r.w, r.h + 3 });
-    const glass_t *look = m->down == b && m->inside ? &PRESSED : b == G_CLOSE ? &SILVER : &BUTTON;
+    const glass_t *look = m->down == b && m->inside ? &PRESSED : m->focus == b ? &FOCUS : b == G_CLOSE ? &SILVER : &BUTTON;
     r = face(g, r, look);
     if (b < FILES_SHOWN) {
         int i = m->files_page * FILES_SHOWN + b;
         file_kind_t kind = files_kind(m->files, i);
-        gfx_text(g, (rect_t){ r.x + 12, r.y, 40, r.h }, FONT_ICONS, ALIGN_LEFT, look == &PRESSED ? look->ink : SOFT,
+        gfx_text(g, (rect_t){ r.x + 12, r.y, 40, r.h }, FONT_ICONS, ALIGN_LEFT, look == &BUTTON ? SOFT : look->ink,
                  kind == FILE_FOLDER ? ICON_FOLDER : ICON_PLAY);
         gfx_text(g, (rect_t){ r.x + 54, r.y, r.w - 64, r.h }, FONT_SMALL, ALIGN_LEFT, look->ink, m->files->name[i]);
         return;
@@ -291,6 +292,8 @@ void menu_games(menu_t *m, const char *root, const char *start, const char *prob
             m->files_page = page < files_pages(m) ? page : 0;
         }
     }
+    const int last = m->chosen - m->files_page * FILES_SHOWN;      // begin where the last game was
+    m->focus = !m->keys ? -1 : last >= 0 && last < FILES_SHOWN && games_has(m, last) ? last : games_has(m, 0) ? 0 : G_CLOSE;
     draw_games(m);
 }
 
@@ -329,27 +332,31 @@ static menu_action_t games_tap(menu_t *m, int b)
     case G_PREVIOUS: m->files_page--; break;
     case G_NEXT: m->files_page++; break;
     }
+    if (m->focus >= 0 && (b < FILES_SHOWN || b == G_UP || !games_has(m, m->focus))) m->focus = games_has(m, 0) ? 0 : G_UP;
     draw_games(m);
     return MENU_NOTHING;
 }
 
-// ---- Touch
+// ---- Touch, and real buttons
+
+static int button_count(const menu_t *m)
+{
+    return m->view == MENU_BAR ? BAR_BUTTONS : m->view == MENU_SETTINGS ? PAGE_BUTTONS : m->view == MENU_GAMES ? GAMES_BUTTONS : 0;
+}
+
+static bool has(const menu_t *m, int b) { return m->view == MENU_BAR || (m->view == MENU_SETTINGS ? page_has(m, b) : games_has(m, b)); }
+
+static rect_t rect_of(const menu_t *m, int b)
+{
+    return m->view == MENU_BAR ? bar_rect(b) : m->view == MENU_SETTINGS ? button_rect(m, b) : games_rect(b);
+}
 
 static int button_at(const menu_t *m, int x, int y)
 {
-    if (m->view == MENU_BAR) {
-        for (int b = 0; b < BAR_BUTTONS; b++)
-            if (in_rect(bar_rect(b), x, y)) return b;
-    } else if (m->view == MENU_SETTINGS) {
-        for (int b = 0; b < PAGE_BUTTONS; b++)
-            if (page_has(m, b) && in_rect(button_rect(m, b), x, y)) return b;
-    } else if (m->view == MENU_GAMES) {
-        for (int b = 0; b < GAMES_BUTTONS; b++)
-            if (games_has(m, b) && in_rect(games_rect(b), x, y)) return b;
-    }
+    for (int b = 0; b < button_count(m); b++)
+        if (has(m, b) && in_rect(rect_of(m, b), x, y)) return b;
     return -1;
 }
-
 static void redraw(menu_t *m, int b)
 {
     if (b < 0) return;
@@ -369,6 +376,7 @@ static menu_action_t bar_tap(menu_t *m, int b)
     if (b == SETTINGS) {
         m->view = MENU_SETTINGS;
         m->page_n = 0;
+        m->focus = m->keys ? 0 : -1;
         draw_settings(m);
     }
     return b == GAMES ? MENU_OPEN_GAMES : b == RESET ? MENU_RESET : MENU_NOTHING;
@@ -389,13 +397,93 @@ static void page_tap(menu_t *m, int b)
     case PREVIOUS: m->page_n--; break;
     case NEXT: m->page_n++; break;
     }
+    if (m->focus >= 0 && !page_has(m, m->focus)) m->focus = 0;
     draw_settings(m);
+}
+
+static void focus_on(menu_t *m, int b)
+{
+    const int was = m->focus;
+    m->focus = b;
+    redraw(m, was);
+    redraw(m, b);
+}
+
+// The nearest button that way, or -1
+static int neighbour(const menu_t *m, menu_key_t key)
+{
+    const rect_t f = rect_of(m, m->focus);
+    int best = -1, best_far = 1 << 30;
+    for (int b = 0; b < button_count(m); b++) {
+        if (b == m->focus || !has(m, b)) continue;
+        const rect_t r = rect_of(m, b);
+        const int dx = r.x + r.w / 2 - f.x - f.w / 2, dy = r.y + r.h / 2 - f.y - f.h / 2;
+        const bool across = key == MENU_KEY_LEFT || key == MENU_KEY_RIGHT;
+        const int on = key == MENU_KEY_LEFT ? -dx : key == MENU_KEY_RIGHT ? dx : key == MENU_KEY_UP ? -dy : dy;
+        const int aside = across ? dy : dx, far = on * 4 + (aside < 0 ? -aside : aside);
+        if (on < 12 || (across && aside * aside > 30 * 30)) continue;       // sideways: only in the same row
+        if (far < best_far) { best = b; best_far = far; }
+    }
+    return best;
+}
+
+static menu_action_t press(menu_t *m, int b)
+{
+    if (!has(m, b)) return MENU_NOTHING;
+    if (m->view == MENU_BAR) return bar_tap(m, b);
+    if (m->view == MENU_GAMES) return games_tap(m, b);
+    page_tap(m, b);
+    return MENU_NOTHING;
+}
+
+menu_action_t menu_key(menu_t *m, menu_key_t key)
+{
+    if (m->touching) return MENU_NOTHING;
+    m->keys = true;
+    if (key == MENU_KEY_MENU || m->view == MENU_CLOSED) {
+        const bool open = key == MENU_KEY_MENU && m->view == MENU_CLOSED;
+        if (open) {
+            m->sure = false;
+            m->focus = 0;
+            draw_bar(m);
+        }
+        m->view = open ? MENU_BAR : MENU_CLOSED;
+        return MENU_NOTHING;
+    }
+    if (key == MENU_KEY_BACK) {
+        if (m->view == MENU_GAMES && games_has(m, G_UP)) return press(m, G_UP);
+        m->view = MENU_CLOSED;
+        return MENU_NOTHING;
+    }
+    if (m->focus < 0) {                                     // it only shows itself
+        focus_on(m, has(m, 0) ? 0 : m->view == MENU_GAMES ? G_CLOSE : CLOSE);
+        return MENU_NOTHING;
+    }
+    if (key == MENU_KEY_OK) return press(m, m->focus);
+    const bool side = key == MENU_KEY_LEFT || key == MENU_KEY_RIGHT;
+    if (m->view == MENU_SETTINGS && m->focus < 2 * ROWS && side) {     // changes the value in this row
+        focus_on(m, (m->focus & ~1) + (key == MENU_KEY_RIGHT));
+        return press(m, m->focus);
+    }
+    const int b = neighbour(m, key);
+    if (b >= 0) {
+        if (m->view == MENU_BAR && m->sure) {
+            m->sure = false;
+            draw_bar_button(m, RESET);
+        }
+        focus_on(m, b);
+    } else if (m->view == MENU_GAMES && m->focus < FILES_SHOWN && side) {      // past the edge: the next page
+        return press(m, key == MENU_KEY_LEFT ? G_PREVIOUS : G_NEXT);
+    }
+    return MENU_NOTHING;
 }
 
 menu_action_t menu_update(menu_t *m, const touch_point_t *points, int n)
 {
     if (n > 0 && !m->touching) {                    // a finger goes down
         m->touching = true;
+        m->keys = false;
+        focus_on(m, -1);
         m->down = button_at(m, points[0].x, points[0].y);
         m->inside = m->down >= 0;
         if (m->view == MENU_CLOSED) {
@@ -427,7 +515,7 @@ menu_action_t menu_update(menu_t *m, const touch_point_t *points, int n)
 
 void menu_init(menu_t *m, uint16_t *bar, uint16_t *page, files_t *files)
 {
-    *m = (menu_t){ .bar = { bar, MENU_W, MENU_BAR_H }, .page = { page, MENU_W, MENU_PAGE_H }, .down = -1, .files = files };
+    *m = (menu_t){ .bar = { bar, MENU_W, MENU_BAR_H }, .page = { page, MENU_W, MENU_PAGE_H }, .down = -1, .focus = -1, .files = files };
     draw_bar(m);
     draw_settings(m);
 }

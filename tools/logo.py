@@ -85,7 +85,7 @@ CHROME = [(0, (255, 255, 255)), (0.46, (186, 190, 198)), (0.5, (84, 87, 94)), (0
 RED = [(0, (255, 90, 80)), (1, (190, 16, 24))]
 
 
-def logo(rows, bar):
+def logo(rows, bar, scale=1):
     colour, cover = Image.new("RGB", (W * U, H * U)), Image.new("L", (W * U, H * U))
 
     def paint(mask, stops, y, h):
@@ -111,10 +111,12 @@ def logo(rows, bar):
     cover.paste(edge)
     for m in masks:
         paint(*m)
-    return colour.resize((W, H), Image.BOX), cover.resize((W, H), Image.BOX)
+    size = W * scale, H * scale
+    return colour.resize(size, Image.BOX), cover.resize(size, Image.BOX)
 
 
-LOGOS = [logo([("MEGA", 2, 3, 96, 21, 0.27, 0.13), ("DRIVE", 2, 28, 96, 21, 0.27, 0.13)], (2, 52, 90, 2.6)),
+MEGA_DRIVE = [("MEGA", 2, 3, 96, 21, 0.27, 0.13), ("DRIVE", 2, 28, 96, 21, 0.27, 0.13)], (2, 52, 90, 2.6)
+LOGOS = [logo(*MEGA_DRIVE),
          logo([("GENESIS", 1, 14, 98, 22, 0.165, 0.1)], (1, 40, 93, 2.6))]
 
 if __name__ == "__main__":

@@ -11,4 +11,4 @@ void ui_compose(const uint16_t *picture, int stride, int w, int h);     // all o
 const char *ui_load(const char *path);                  // a game from the card. What is wrong, or NULL
 void ui_close_menu(void);
 void ui_tap(int x, int y, int ms);                      // as if a finger touched there
-void ui_press(uint32_t buttons, int ms);                // PAD_ bits: as if they were pressed
+void ui_press(uint32_t buttons, int ms);                // PAD_ bits, BUTTON_MENU: as if real buttons were pressed

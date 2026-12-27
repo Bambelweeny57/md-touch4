@@ -9,6 +9,7 @@
     lcd FILE            all of the LCD, as .png (some seconds)
     press BUTTONS       "START", "RIGHT+B": for a fifth of a second
     hold BUTTONS SEC    for longer; the next commands are done meanwhile
+    wire PIN            as if a wire went from this pin of the header to GND (for the buttons)
     tap X Y             touch the LCD (800 x 480)
     ls FOLDER           what is on the SD card
     get PATH FILE       a file from it
@@ -29,7 +30,7 @@ from pathlib import Path
 
 import serial
 
-BUTTONS = {n: 1 << i for i, n in enumerate("UP DOWN LEFT RIGHT B C A START Z Y X MODE".split())}
+BUTTONS = {n: 1 << i for i, n in enumerate("UP DOWN LEFT RIGHT B C A START Z Y X MODE MENU".split())}
 
 
 class Link:
@@ -135,6 +136,9 @@ def main():
             time.sleep(0.3)
         elif what == "hold":
             link.ask(f"pad {buttons()} {int(float(args.pop(0)) * 1000)}")
+        elif what == "wire":
+            link.ask(f"wire {int(args.pop(0))} 200")
+            time.sleep(0.1)
         elif what == "tap":
             link.ask(f"tap {int(args.pop(0))} {int(args.pop(0))} 100")
             time.sleep(0.3)

@@ -1,4 +1,4 @@
-idf_component_register(SRCS "main.c" "machine.c" "ui.c" "menu.c" "gfx.c" "settings.c" "files.c" "controls.c" "link.c" "profile.c"
+idf_component_register(SRCS "main.c" "machine.c" "ui.c" "menu.c" "gfx.c" "settings.c" "files.c" "controls.c" "buttons.c" "link.c" "profile.c"
                             "display.c" "audio.c" "touch.c" "storage.c"
                        INCLUDE_DIRS "."
                        REQUIRES megadrive esp_lcd esp_hal_lcd esp_driver_ledc esp_driver_ppa esp_driver_i2c esp_driver_i2s

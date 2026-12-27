@@ -19,6 +19,8 @@ typedef enum {
     MENU_LOAD,                      // load the file menu_path gives, then call menu_loaded
 } menu_action_t;
 
+typedef enum { MENU_KEY_UP, MENU_KEY_DOWN, MENU_KEY_LEFT, MENU_KEY_RIGHT, MENU_KEY_OK, MENU_KEY_BACK, MENU_KEY_MENU } menu_key_t;
+
 typedef struct {
     menu_view_t view;
     gfx_t bar, page;                // MENU_W x MENU_BAR_H and MENU_W x MENU_PAGE_H
@@ -27,6 +29,8 @@ typedef struct {
     bool touching;
     int down;                       // the button under the finger since it went down, or -1
     bool inside;                    // and whether the finger is on it now
+    bool keys;                      // worked with real buttons, not fingers:
+    int focus;                      // the button that OK presses, or -1
     bool no_card;                   // the Settings page says that they will not be kept
     files_t *files;                 // the folder on the Games page
     char folder[256];
@@ -39,6 +43,8 @@ typedef struct {
 void menu_init(menu_t *m, uint16_t *bar, uint16_t *page, files_t *files);
 // The fingers now. A button acts when the finger leaves the screen on it
 menu_action_t menu_update(menu_t *m, const touch_point_t *points, int n);
+// A real button goes down. MENU_KEY_MENU opens the bar, and closes everything
+menu_action_t menu_key(menu_t *m, menu_key_t key);
 // Open the Games page: at the folder start (inside root), or where it was the last time. problem: why
 // there are no files to show, or NULL
 void menu_games(menu_t *m, const char *root, const char *start, const char *problem);
