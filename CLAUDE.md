@@ -45,7 +45,7 @@ reference other emulators and docs, no copied cores. Games are the user's own an
 - `test/m68k/run.py` (SingleStepTests: 127 of 127 files pass; address error frames are not checked), `test/fm/run.py` (against ymfm, PC only),
   `test/megadrive/run.py` (one game), `test/megadrive/all.py` (all games, contact sheets in `build/`).
 - Look (user, 2026-12-27): black glass and silver, no Spectrum stripes. `tools/logo.py` draws the MEGA DRIVE / GENESIS logos (our own
-  lettering, not Sega's) into `main/logo.bin`; the controls are drawn in `main/controls.c`.
+  lettering, not Sega's) into `main/logo.bin`, `tools/banner.py` the README's banner (screenshots there: free SGDK samples only); the controls are drawn in `main/controls.c`.
 - `games/` holds the user's games, `roms/` free samples: both git-ignored.
 
 ## What to reuse from `D:\Github\Repos\zx-touch7` (our own code)
