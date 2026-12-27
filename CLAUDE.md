@@ -1,21 +1,42 @@
 # md-touch4 - working notes for Claude
 
 A **Mega Drive emulator** on a **Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3**, with on-screen touch controls.
-Folder set up 2026-12-26, work to start 2026-12-27. The user's general preferences, machines and workflow
+Started 2026-12-27; games run at full speed since that day. The user's general preferences, machines and workflow
 (branch + compare link, commit only when asked, tell before flashing) are in `~/.claude/CLAUDE.md`.
 
 The user's rule for this project (2026-12-26): **write it all ourselves, as for the Spectrum** (`zx-touch7`): only
 reference other emulators and docs, no copied cores. Games are the user's own and are never committed.
 
-## Board (from Waveshare's page, 2026-12-26; NOTHING checked on the board or the schematic yet)
-- ESP32-P4NRW32X: 32 MB PSRAM in the chip, 32 MB flash outside. ESP32-C6-MINI-1 for Wi-Fi 6 / BLE over SDIO.
-- LCD 4.3" IPS 480 x 800 (portrait), MIPI DSI 2 lanes. Capacitive touch.
-- ES8311 codec (sound out), ES7210 (microphones), two microphones, speaker on a GH 1.25 2-pin (8 ohm, 2 W).
-- microSD over SDIO 3.0. 40-pin header: GPIO 2-5, 7, 8, 21, 22, 24, 25, 28-32, 34, 35, 37, 38, 46-52.
-- Two USB-C: "USB TO UART" (power, flashing, console) and "USB OTG" (2.0 High Speed: for a joypad).
-- Not stated there: chip revision, clock speed, LCD and touch controllers, refresh rate, amplifier, SD bus width.
-- Schematic: https://files.waveshare.com/wiki/ESP32-P4-WIFI6-Touch-LCD-4.3/ESP32-P4-WIFI6-Touch-LCD-4.3-schematic.pdf
-- Demos: https://github.com/waveshareteam/ESP32-P4-WIFI6-Touch-LCD-4.3 (copies go in `docs/waveshare/`, git-ignored)
+## Board (measured and from the schematic, 2026-12-27; pins in `main/board.h`)
+- ESP32-P4 **rev 3.2**, two cores at 400 MHz, 32 MB PSRAM at 250 MHz, 32 MB flash. The user's board is on **COM16**
+  ("USB TO UART" socket), console at **2,000,000 baud**. ESP32-C6 for Wi-Fi: unused.
+- LCD ST7701, 480 x 800, MIPI DSI. Our timing gives **59.922 Hz** (the console: 59.923); 50 Hz games 49.692 Hz. Vsync keeps the time.
+- Touch GT911, sound ES8311 + amplifier, microSD on SDMMC slot 0 at 40 MHz. The user confirmed the picture is the right way up.
+- Schematic, demos: `docs/waveshare/` (git-ignored; from waveshare.com and github.com/waveshareteam).
+
+## How it works
+- `components/m68k`, `components/z80`: CPU cores as templates with hooks. `components/megadrive`: the machine, plain C, no ESP32 code
+  (`md.c` bus and frame loop, `vdp.c`, `z80bus.c`, `fm.c` YM2612, `psg.c`, `sound.c`, `eeprom.c` serial save memory by serial number).
+- Core 1 runs `md_frame`. Core 0: show task (PPA turns and doubles the picture, 7 ms with the controls), sound task (plays the
+  frame's list of FM/PSG writes, 2-6 ms), touch/menu, PC link. Show has the higher priority: it lets the next frame begin.
+- A game takes 7-13 ms of the 16.7 on core 1. Tested 2026-12-27: no late frames, no sound gaps, also in the heavy ones.
+- Saves: `<game>.srm` next to the game, written when the menu opens or the game changes. Settings: `/sd/md-touch4.cfg`.
+
+## Timing that games depend on (found the hard way: do not "simplify")
+- The H interrupt counter also counts line 0, and the vertical scroll is latched where a line begins (Beast, OutRun, FIFA, Galahad).
+- The V flag shows 28 clocks before the interrupt (Ex-Mutants). An irq caused by a register write comes one instruction later, and
+  the VDP clears the higher pending one, whichever the CPU took (Fatal Rewind). The write FIFO makes the 68000 wait (same game).
+- A11100: only one bit is real, the rest is the next instruction's word (Double Dragon, Shadow of the Beast).
+
+## Tools and tests
+- Firmware: `tools/idf.ps1` (ESP-IDF 6.1.1 in `D:/Github/Tools/esp-idf-6.1.1`); PlatformIO's IDF does not know this chip.
+  Deleting `sdkconfig` makes for a full rebuild: only after changing `sdkconfig.defaults`.
+- `tools/link.py` (run games, press buttons, screenshots over the cable), `tools/profile.py` (where core 1's time goes), `tools/log.py`.
+- `test/m68k/run.py` (SingleStepTests: 127 of 127 files pass; address error frames are not checked), `test/fm/run.py` (against ymfm, PC only),
+  `test/megadrive/run.py` (one game), `test/megadrive/all.py` (all games, contact sheets in `build/`).
+- Look (user, 2026-12-27): black glass and silver, no Spectrum stripes. `tools/logo.py` draws the MEGA DRIVE / GENESIS logos (our own
+  lettering, not Sega's) into `main/logo.bin`; the controls are drawn in `main/controls.c`.
+- `games/` holds the user's games, `roms/` free samples: both git-ignored.
 
 ## What to reuse from `D:\Github\Repos\zx-touch7` (our own code)
 - `components/z80` with its tests (`test/z80/run.py`): a template with hooks for the machine.
@@ -23,21 +44,9 @@ reference other emulators and docs, no copied cores. Games are the user's own an
 - `D:\Github\Repos\vgm-soundcard` has an FM engine, but it is **ymfm, somebody else's**: at most to compare our YM2612
   with on the PC, not to build in.
 
-## Open questions, first things to do
-- Toolchain: which ESP-IDF supports this board's chip revision, and whether through PlatformIO.
-- **Speed is the risk:** 68000 + Z80 + VDP + YM2612 at 50 (PAL) or 59.92 (NTSC) frames a second on two cores. Measure early.
-- Which way up (user, 2026-12-26): **try landscape first, but measure things first**. 320 x 224 at 2x = 640 x 448, exact
-  pixels; every frame has to be turned (the P4's PPA can scale and rotate in hardware: measure it). Only 80 pixels, about
-  9 mm, are left at each side, so touch controls will lie over the picture: try how that feels. Portrait is the
-  alternative: 1.5x = 480 x 336 (not a whole number: blend), no turning, 464 lines below for the controls.
-- Can the LCD run at exactly the console's rate, as on zx-touch7?
-
-## Plan
-- [ ] Read the schematic, identify the chip revision, choose the toolchain
-- [ ] Display, touch, sound: test pictures and tones
-- [ ] 68000 core (our own), tested on the PC against public test suites
-- [ ] VDP: planes, window, sprites, scrolling, DMA, interrupts
-- [ ] Memory map, Z80 (from zx-touch7), pads: first games run on the PC, then on the board
-- [ ] SN76489 and YM2612
-- [ ] SD card, menu, on-screen controls
-- [ ] USB joypad
+## Not done
+- [ ] USB joypad on the "USB OTG" socket; second player
+- [ ] FX Unit Yuki and Pier Solar do not start (homebrew with their own cartridge hardware). Zany Golf: no sound heard yet in its menus
+- [ ] FM: CSM mode, the first model's DAC step around zero; SSG-EG differs from ymfm in rare shapes
+- [ ] 68000: trace mode, exact address error frames. VDP: sprites one line late as on the chip, changes in the middle of a line
+- [ ] The user has not yet judged: the sound, the feel of the controls over the picture, 50 Hz games on this LCD
