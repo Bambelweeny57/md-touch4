@@ -9,6 +9,8 @@
     lcd FILE            all of the LCD, as .png (some seconds)
     press BUTTONS       "START", "RIGHT+B": for a fifth of a second
     hold BUTTONS SEC    for longer; the next commands are done meanwhile
+    resume              restart the board as if USB was unplugged: the game goes on
+    battery             its voltage in the last 20 minutes, each second
     wire PIN            as if a wire went from this pin of the header to GND (for the buttons)
     tap X Y             touch the LCD (800 x 480)
     ls FOLDER           what is on the SD card
@@ -151,6 +153,11 @@ def main():
             link.ask(f"run {args.pop(0)}", timeout=20)
         elif what == "set":
             link.ask(f"set {args.pop(0)} {int(args.pop(0))}")
+        elif what == "battery":
+            data = link.ask("battery", timeout=20)
+            print("mV, negative: on USB, it thinks:", *struct.unpack(f"<{len(data) // 2}h", data))
+        elif what == "resume":
+            link.ask("resume")
         elif what == "reset":
             link.ask("reset")
         elif what == "wait":

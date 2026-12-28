@@ -11,7 +11,8 @@ reference other emulators and docs, no copied cores. Games are the user's own an
 - ESP32-P4 **rev 3.2**, two cores at 400 MHz, 32 MB PSRAM at 250 MHz, 32 MB flash. The user's board is on **COM16**
   ("USB TO UART" socket), console at **2,000,000 baud**. ESP32-C6 for Wi-Fi: unused.
 - LCD ST7701, 480 x 800, MIPI DSI. Our timing gives **59.922 Hz** (the console: 59.923); 50 Hz games 49.692 Hz. Vsync keeps the time.
-- Touch GT911, sound ES8311 + amplifier, microSD on SDMMC slot 0 at 40 MHz. The user confirmed the picture is the right way up.
+- Touch GT911, sound ES8311 + amplifier, microSD on SDMMC slot 0 at 40 MHz. As held (user, 2026-12-28, like the
+  NES one): USB at the right, header below, PWR and SD on top; `display.c`, `touch.c` and `controls.c` turn it.
 - Schematic, demos: `docs/waveshare/` (git-ignored; from waveshare.com and github.com/waveshareteam).
 
 ## How it works
@@ -28,8 +29,18 @@ reference other emulators and docs, no copied cores. Games are the user's own an
   them back; the bar's Controls button turns them off for good. All 13 pins tested with `tools/link.py wire PIN`, not yet with switches.
 - The header has the Raspberry Pi's layout, so a Pi breakout board fits. Pi label for each button: UP 17, DOWN 27, LEFT 18, RIGHT 22,
   MENU 24, A 6, B 13, C 19, START 26, X 10, Y 9, Z 11, MODE 12.
-- The board has a battery socket, charger, 5 V booster, power button and battery voltage on GPIO20 (1/3 of it). The header's 5V is
-  before the power switch: it seems to stay on when the board is off. From the schematic, not measured.
+- Battery: only its voltage, on GPIO20 (1/3 of it); no gauge, and no pin says charging or USB (ETA6098's STAT goes to a test point).
+  At the start `battery.c` switches the backlight on and off: that takes 26 mV off on the battery, under 1 mV on USB. Plugging in while
+  it runs is a jump of 80 to 90 mV (`battery_level.c`). The percentage is an estimate. `tools/link.py battery`: the last 20 minutes.
+- **Unplugging USB restarts the board** (user, 2026-12-28, laptop and charger; plugging in does not): the reset reason is power-on, so the
+  supply is really gone for a moment. By the schematic the 5 V booster is held off (Q5) until USB's 5 V has drained. Not a firmware matter.
+  (The NES's 3.5" board has a power chip that changes over without a gap.)
+- So `main/resume.c` keeps the game: on USB with a battery, every 600 frames, 120 after a new game, and when the menu opens, into `/resume-1.bin`
+  and `-2.bin` in turn (146 KB, in place, with a CRC and the firmware's hash). A start on the battery goes on with the newest, once.
+  The state is `md_state_save` / `md_sound_state_save`: **a new static variable in the machine has to be added there**; `test/megadrive/state.py`
+  plays every game with and without (378 of 378 the same, 2026-12-28). `link.py resume` tries it on the board without unplugging.
+- PWR goes only to U20 (ECJ23001-4FCBD6), which switches Core_5V by itself: **no GPIO sees it, firmware cannot change it** or switch off.
+  Waveshare: hold 2 s for off, short press for on. Works so on the battery. The header's 5V is before that switch: it seems to stay on (schematic, not measured).
 - The OTG socket cannot power a pad. The user has a DualShock 4 (054C:09CC); the header's 5V, DM, DP and GND would do for a USB-A socket.
 
 ## Timing that games depend on (found the hard way: do not "simplify")
@@ -43,7 +54,7 @@ reference other emulators and docs, no copied cores. Games are the user's own an
   Deleting `sdkconfig` makes for a full rebuild: only after changing `sdkconfig.defaults`.
 - `tools/link.py` (run games, press buttons, screenshots over the cable), `tools/profile.py` (where core 1's time goes), `tools/log.py`.
 - `test/m68k/run.py` (SingleStepTests: 127 of 127 files pass; address error frames are not checked), `test/fm/run.py` (against ymfm, PC only),
-  `test/megadrive/run.py` (one game), `test/megadrive/all.py` (all games, contact sheets in `build/`).
+  `test/megadrive/state.py` (saved states), `test/megadrive/run.py` (one game), `test/megadrive/all.py` (all games, contact sheets in `build/`).
 - Look (user, 2026-12-27): black glass and silver, no Spectrum stripes. `tools/logo.py` draws the MEGA DRIVE / GENESIS logos (our own
   lettering, not Sega's) into `main/logo.bin`, `tools/banner.py` the README's banner (screenshots there: free SGDK samples only); the controls are drawn in `main/controls.c`.
 - `games/` holds the user's games, `roms/` free samples: both git-ignored.

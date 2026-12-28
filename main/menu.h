@@ -37,6 +37,8 @@ typedef struct {
     int root;                       // length of the part of it that is the card itself
     int files_page;
     int chosen;                     // the file to load
+    int battery;                    // percent, or -1: there is none, so on USB power, or -2: not known yet
+    bool charging;
     const char *message;            // at the foot of the Games page, or NULL
 } menu_t;
 
@@ -50,4 +52,5 @@ menu_action_t menu_key(menu_t *m, menu_key_t key);
 void menu_games(menu_t *m, const char *root, const char *start, const char *problem);
 bool menu_path(const menu_t *m, char *out, int size);   // of the file chosen; false: too long
 void menu_loaded(menu_t *m, const char *problem);       // NULL: it is loaded, and the page closes
+void menu_battery(menu_t *m, int percent, bool charging);
 static inline bool menu_pauses(const menu_t *m) { return m->view > MENU_BAR; }     // the game waits

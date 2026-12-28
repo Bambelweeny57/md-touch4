@@ -122,11 +122,36 @@ static void draw_logo(gfx_t *g, int h)
     gfx_logo(g, r.x, r.y, setting(SET_REGION) == 2);
 }
 
+// Under the logo: a battery filled to its level, a bolt over it while it charges, and the percentage;
+// without a battery the USB sign
+static void draw_battery(menu_t *m)
+{
+    enum { W = 36, H = 18, NUB = 3, GAP = 5 };
+    static const colour_t GREEN = 0x2cb04c, AMBER = 0xf0a020, RED = 0xe03028, EDGE = 0xd0d3d9, INSIDE = 0x0c0d0f;
+    gfx_t *g = &m->bar;
+    const rect_t r = { MENU_W - LOGO_W - 4, LOGO_H + 7, LOGO_W, 24 };
+    back(g, r);
+    if (m->battery == -1) gfx_text(g, r, FONT_ICONS, ALIGN_CENTRE, EDGE, ICON_USB);
+    if (m->battery < 0) return;
+    char s[16];
+    snprintf(s, sizeof s, "%d%%", m->battery);
+    const int text = gfx_text_width(FONT_SMALL, s), x = r.x + (r.w - W - NUB - GAP - text) / 2, y = r.y + (r.h - H) / 2;
+    static const glass_t body = { EDGE, EDGE, EDGE, EDGE, EDGE, 0, TEXT };
+    gfx_glass(g, (rect_t){ x, y, W, H }, 4, &body);
+    gfx_fill(g, (rect_t){ x + W, y + 5, NUB, H - 10 }, EDGE);
+    gfx_fill(g, (rect_t){ x + 2, y + 2, W - 4, H - 4 }, INSIDE);
+    const int full = (m->battery * (W - 6) + 99) / 100;         // a little is left until it is 0
+    gfx_fill(g, (rect_t){ x + 3, y + 3, full, H - 6 }, m->battery <= 12 ? RED : m->battery <= 30 ? AMBER : GREEN);
+    if (m->charging) gfx_text(g, (rect_t){ x, y, W, H }, FONT_ICONS, ALIGN_CENTRE, TEXT, ICON_BOLT);
+    gfx_text(g, (rect_t){ x + W + NUB + GAP, r.y, text, r.h }, FONT_SMALL, ALIGN_LEFT, m->battery <= 12 && !m->charging ? RED : TEXT, s);
+}
+
 static void draw_bar(menu_t *m)
 {
     gfx_t *g = &m->bar;
     back(g, (rect_t){ 0, 0, MENU_W, MENU_BAR_H });
-    draw_logo(g, MENU_BAR_H - 2);
+    draw_logo(g, LOGO_H + 8);
+    draw_battery(m);
     gfx_fill(g, (rect_t){ 0, MENU_BAR_H - 2, MENU_W, 1 }, 0xb4b8c0);       // its lower edge catches the light
     gfx_fill(g, (rect_t){ 0, MENU_BAR_H - 1, MENU_W, 1 }, 0);
     for (int b = 0; b < BAR_BUTTONS; b++) draw_bar_button(m, b);
@@ -513,9 +538,17 @@ menu_action_t menu_update(menu_t *m, const touch_point_t *points, int n)
     return MENU_NOTHING;
 }
 
+void menu_battery(menu_t *m, int percent, bool charging)
+{
+    if (percent == m->battery && charging == m->charging) return;
+    m->battery = percent;
+    m->charging = charging;
+    draw_battery(m);
+}
+
 void menu_init(menu_t *m, uint16_t *bar, uint16_t *page, files_t *files)
 {
-    *m = (menu_t){ .bar = { bar, MENU_W, MENU_BAR_H }, .page = { page, MENU_W, MENU_PAGE_H }, .down = -1, .focus = -1, .files = files };
+    *m = (menu_t){ .bar = { bar, MENU_W, MENU_BAR_H }, .page = { page, MENU_W, MENU_PAGE_H }, .down = -1, .focus = -1, .battery = -2, .files = files };
     draw_bar(m);
     draw_settings(m);
 }

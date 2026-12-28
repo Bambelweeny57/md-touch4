@@ -1,5 +1,6 @@
 // md-touch4 - a Mega Drive on the Waveshare ESP32-P4-WIFI6-Touch-LCD-4.3
 #include "audio.h"
+#include "battery.h"
 #include "board.h"
 #include "display.h"
 #include "link.h"
@@ -19,6 +20,7 @@ void app_main(void)
     i2c_master_bus_handle_t bus;
     ESP_ERROR_CHECK(i2c_new_master_bus(&bus_cfg, &bus));
     if (audio_init(bus) != ESP_OK) ESP_LOGE(TAG, "no sound");
+    if (battery_init() != ESP_OK) ESP_LOGE(TAG, "no battery voltage");
     ESP_ERROR_CHECK(ui_init(bus));
     ESP_ERROR_CHECK(machine_init());
     ui_start();

@@ -297,12 +297,17 @@ void md_insert(uint16_t *rom, size_t size, int region)
     md_reset();
 }
 
-void md_reset(void)
+static void map_all(void)
 {
-    for (int i = 0; i < 8; i++) md.bank[i] = i;
     for (int i = 0; i < 256; i++) { md.rmap[i] = NULL; md.wmap[i] = NULL; }
     map_rom();
     for (int i = 0xe0; i < 256; i++) { md.rmap[i] = md.ram; md.wmap[i] = md.ram; }
+}
+
+void md_reset(void)
+{
+    for (int i = 0; i < 8; i++) md.bank[i] = i;
+    map_all();
     for (int i = 0; i < 3; i++) md.io_data[i] = md.io_ctrl[i] = 0;
     md.pad_step[0] = md.pad_step[1] = 0;
     md.zbusreq = false;
@@ -366,3 +371,61 @@ void md_frame(uint16_t *frame)
     vdp.fifo_until = vdp.fifo_until > md.frame_t ? vdp.fifo_until - md.frame_t : 0;
     for (int i = 0; i < 2; i++) md.pad_t[i] -= md.frame_t;
 }
+
+// ---- A saved state
+
+static uint8_t *state_at;
+static size_t state_size;
+static void part_size(void *p, size_t n) { (void)p; state_size += n; }
+static void part_save(void *p, size_t n) { memcpy(state_at + state_size, p, n); state_size += n; }
+static void part_load(void *p, size_t n) { memcpy(p, state_at + state_size, n); state_size += n; }
+
+static size_t all_parts(md_part_t part, uint8_t *at)
+{
+    const md_memory_t was = { md.ram, vdp.vram, md.zram, md.sram };
+    uint16_t *const rom = md.rom;
+    state_at = at;
+    state_size = 0;
+    part(was.ram, 0x10000);
+    part(was.vram, 0x10000);
+    part(was.zram, 0x2000);
+    part(&md, offsetof(md_t, frame));
+    part(&vdp, sizeof vdp);
+    zbus_state(part);
+    eeprom_state(part);
+    sound_state(part);
+    // Where things are is not part of it
+    vdp.vram = was.vram;
+    md.ram = was.ram;
+    md.rom = rom;
+    md.zram = was.zram;
+    md.sram = was.sram;
+    return state_size;
+}
+
+size_t md_state_save(uint8_t *to) { return all_parts(to ? part_save : part_size, to); }
+
+size_t md_state_load(const uint8_t *from)
+{
+    const size_t n = all_parts(from ? part_load : part_size, (uint8_t *)from);
+    if (from) map_all();
+    return n;
+}
+
+// May run at the same time as md_state_save on the other core
+static uint8_t *sound_at;
+static size_t sound_size;
+static void sound_part_size(void *p, size_t n) { (void)p; sound_size += n; }
+static void sound_part_save(void *p, size_t n) { memcpy(sound_at + sound_size, p, n); sound_size += n; }
+static void sound_part_load(void *p, size_t n) { memcpy(p, sound_at + sound_size, n); sound_size += n; }
+
+static size_t sound_parts(md_part_t part, uint8_t *at)
+{
+    sound_at = at;
+    sound_size = 0;
+    sound_chips_state(part);
+    return sound_size;
+}
+
+size_t md_sound_state_save(uint8_t *to) { return sound_parts(to ? sound_part_save : sound_part_size, to); }
+size_t md_sound_state_load(const uint8_t *from) { return sound_parts(from ? sound_part_load : sound_part_size, (uint8_t *)from); }

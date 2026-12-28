@@ -40,6 +40,7 @@ static struct {
     bool out;                   // what we do with SDA: false pulls it down
     uint8_t state, bits, shift;
     uint16_t at;
+    bool reading;               // this byte is ours to send
 } e;
 
 bool eeprom_insert(const char *serial, bool serial_memory)
@@ -92,18 +93,17 @@ static void lines(bool scl, bool sda)
         else if (e.state == READ && sda) e.state = IDLE;    // no acknowledge: enough
         e.bits++;
     } else if (e.state != IDLE && fall) {
-        static bool reading;                    // this byte was ours to send
-        if (e.bits == 0) reading = false;       // after the start
+        if (e.bits == 0) e.reading = false;       // after the start
         if (e.bits == 8) {
-            if (reading) e.out = true;          // the console acknowledges
+            if (e.reading) e.out = true;          // the console acknowledges
             else { byte_done(); e.out = e.state == IDLE; }
         } else {
             if (e.bits == 9) {
-                if (reading) e.at = (e.at + 1) & (e.w->size - 1);
+                if (e.reading) e.at = (e.at + 1) & (e.w->size - 1);
                 e.bits = 0;
-                reading = e.state == READ;
+                e.reading = e.state == READ;
             }
-            e.out = reading ? md.sram[e.at] >> (7 - e.bits) & 1 : true;
+            e.out = e.reading ? md.sram[e.at] >> (7 - e.bits) & 1 : true;
         }
     }
     e.scl = scl;
@@ -126,4 +126,11 @@ uint32_t eeprom_read(uint32_t a)
 {
     const uint32_t first = a & 1 ? 0 : 8;
     return e.w->sda_out >> 3 == first >> 3 ? (uint32_t)(e.out && e.sda) << (e.w->sda_out & 7) : 0;
+}
+
+void eeprom_state(md_part_t part)
+{
+    const wiring_t *w = e.w;
+    part(&e, sizeof e);
+    e.w = w;
 }

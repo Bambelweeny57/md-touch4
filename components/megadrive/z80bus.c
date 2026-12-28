@@ -104,3 +104,9 @@ void zbus_write(uint32_t a, uint32_t v)
     else if (a < 0x6100) md.zbank = (md.zbank >> 1 | (v & 1) << 23) & 0xff8000;
     else if (a >= 0x7f00) md_write8(0xc00000 | (a & 0x1f), v);
 }
+
+void zbus_state(md_part_t part)
+{
+    part(&int_from, sizeof int_from);
+    part(&int_to, sizeof int_to);
+}
