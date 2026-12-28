@@ -173,12 +173,12 @@ uint16_t *display_back(void) { return fb[back]; }
 
 esp_err_t display_picture(const uint16_t *picture, int stride, int w, int h, int x, int y, int out_w, int out_h)
 {
-    // The view's left edge is the panel's bottom one: view (x, y) is panel (y, 799 - x)
+    // The view's left edge is the panel's top one: view (x, y) is panel (479 - y, x). USB is at the right, the header below
     const ppa_srm_oper_config_t op = {
         .in = { .buffer = picture, .pic_w = stride, .pic_h = h, .block_w = w, .block_h = h, .srm_cm = PPA_SRM_COLOR_MODE_RGB565 },
         .out = { .buffer = fb[back], .buffer_size = FB_BYTES, .pic_w = LCD_W, .pic_h = LCD_H,
-                 .block_offset_x = y, .block_offset_y = LCD_H - x - out_w, .srm_cm = PPA_SRM_COLOR_MODE_RGB565 },
-        .rotation_angle = PPA_SRM_ROTATION_ANGLE_90,
+                 .block_offset_x = LCD_W - y - out_h, .block_offset_y = x, .srm_cm = PPA_SRM_COLOR_MODE_RGB565 },
+        .rotation_angle = PPA_SRM_ROTATION_ANGLE_270,
         .scale_x = (float)out_w / w, .scale_y = (float)out_h / h,
         .mode = PPA_TRANS_MODE_BLOCKING,
     };
@@ -189,7 +189,7 @@ esp_err_t display_black(int x, int y, int w, int h)
 {
     const ppa_fill_oper_config_t op = {
         .out = { .buffer = fb[back], .buffer_size = FB_BYTES, .pic_w = LCD_W, .pic_h = LCD_H,
-                 .block_offset_x = y, .block_offset_y = LCD_H - x - w, .fill_cm = PPA_FILL_COLOR_MODE_RGB565 },
+                 .block_offset_x = LCD_W - y - h, .block_offset_y = x, .fill_cm = PPA_FILL_COLOR_MODE_RGB565 },
         .fill_block_w = h, .fill_block_h = w,
         .mode = PPA_TRANS_MODE_BLOCKING,
     };
@@ -200,10 +200,10 @@ esp_err_t display_overlay(const uint32_t *argb, int x, int y, int w, int h)
 {
     const ppa_blend_oper_config_t op = {
         .in_bg = { .buffer = fb[back], .pic_w = LCD_W, .pic_h = LCD_H, .block_w = h, .block_h = w,
-                   .block_offset_x = y, .block_offset_y = LCD_H - x - w, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565 },
+                   .block_offset_x = LCD_W - y - h, .block_offset_y = x, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565 },
         .in_fg = { .buffer = argb, .pic_w = h, .pic_h = w, .block_w = h, .block_h = w, .blend_cm = PPA_BLEND_COLOR_MODE_ARGB8888 },
         .out = { .buffer = fb[back], .buffer_size = FB_BYTES, .pic_w = LCD_W, .pic_h = LCD_H,
-                 .block_offset_x = y, .block_offset_y = LCD_H - x - w, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565 },
+                 .block_offset_x = LCD_W - y - h, .block_offset_y = x, .blend_cm = PPA_BLEND_COLOR_MODE_RGB565 },
         .mode = PPA_TRANS_MODE_BLOCKING,
     };
     return ppa_do_blend(ppa_blend, &op);
@@ -223,7 +223,7 @@ void display_read(uint16_t *view)
 {
     const uint16_t *f = fb[(back + BUFFERS - 1) % BUFFERS];
     for (int y = 0; y < VIEW_H; y++)
-        for (int x = 0; x < VIEW_W; x++) view[y * VIEW_W + x] = f[(LCD_H - 1 - x) * LCD_W + y];
+        for (int x = 0; x < VIEW_W; x++) view[y * VIEW_W + x] = f[x * LCD_W + LCD_W - 1 - y];
 }
 
 void display_flip(void)

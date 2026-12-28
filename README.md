@@ -22,6 +22,7 @@ A Waveshare [ESP32-P4-WIFI6-Touch-LCD-4.3](https://docs.waveshare.com/ESP32-P4-W
 - **Games from the SD card**: put `.md`, `.bin`, `.gen` or `.smd` files in a folder `games`. Touch the middle of the screen for the menu.
 - **Real buttons**, if you wire them to the 40 pin header: see below.
 - Battery saves, kept next to the game as `.srm`.
+- **On a battery**: its charge shows in the menu. This board restarts when USB is unplugged; the game then goes on by itself, from at most some 10 seconds before.
 - Sound through the board's own codec and speaker connector.
 
 Still to come: a handheld with a 3D printed case, and a USB joypad. No games are included. The console needs no system ROM.

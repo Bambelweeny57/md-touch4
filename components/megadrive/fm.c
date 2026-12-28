@@ -371,3 +371,5 @@ void fm_run(int32_t *out, int n)
         }
     }
 }
+
+void fm_state(void (*part)(void *p, size_t n)) { part(&f, sizeof f); }

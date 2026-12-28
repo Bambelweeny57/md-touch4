@@ -1,5 +1,5 @@
-// Plays a game on the PC: md_run rom frames [region] [frame:buttons:length ...] [shot=frame,frame...]
-// Saves shot_<frame>.ppm, sound.raw (48 kHz stereo) and tells how quick it was
+// Plays a game on the PC: md_run rom frames [region] [frame:buttons:length ...] [shot=frame,frame...] [state=frame]
+// state: there the game is saved, spoiled and loaded again, which should not make any difference. Saves shot_<frame>.ppm, sound.raw (48 kHz stereo) and tells how quick it was
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -52,6 +52,20 @@ int main(int argc, char **argv)
                 for (char *p = argv[i] + 5; *p; p += strcspn(p, ","), p += *p == ',') take |= atoi(p) == n;
             } else if (sscanf(argv[i], "%d:%i:%d", &at, &buttons, &len) == 3 && n >= at && n < at + len) md.pad[0] |= buttons;
         }
+        for (int i = 4; i < argc; i++)
+            if (!strncmp(argv[i], "state=", 6) && atoi(argv[i] + 6) == n) {
+                uint8_t *a = malloc(md_state_save(NULL)), *b = malloc(md_sound_state_save(NULL)), *keep = malloc(sizeof sram);
+                const uint16_t pad = md.pad[0];
+                const size_t na = md_state_save(a), nb = md_sound_state_save(b);
+                memcpy(keep, sram, sizeof sram);
+                md_insert((uint16_t *)rom, size, argc > 3 ? atoi(argv[3]) : 0);
+                for (int k = 0; k < 90; k++) { md.pad[0] = k & 8 ? 0xff : 0; md_frame(frame); }
+                memcpy(sram, keep, sizeof sram);
+                md_state_load(a);
+                md_sound_state_load(b);
+                md.pad[0] = pad;
+                printf("state: %u + %u bytes\n", (unsigned)na, (unsigned)nb);
+            }
         md_frame(frame);
         fwrite(md.sound, 4, md.sound_n, snd);
         for (int i = 0; i < 2 * md.sound_n; i++) if (abs(md.sound[i]) > peak) peak = abs(md.sound[i]);

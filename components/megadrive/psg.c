@@ -8,6 +8,7 @@ static struct {
     uint8_t latch, noise;
     uint16_t shift;
     int32_t dc;
+    uint32_t part;              // of a tick, left from the sample before
 } p;
 
 static const int16_t level[16] = {      // 2 dB a step
@@ -43,12 +44,11 @@ void psg_write(uint8_t v)
 
 void psg_run(int32_t *out, int n)
 {
-    static uint32_t part;
     if (p.volume[0] == 15 && p.volume[1] == 15 && p.volume[2] == 15 && p.volume[3] == 15 && p.dc == 0) return;
     for (int i = 0; i < n; i++, out += 2) {
-        part += 144 * 7;                // one tick is 16 clocks of the Z80, that is 240 / 7 of the 68000
-        const int ticks = part / 240;
-        part %= 240;
+        p.part += 144 * 7;              // one tick is 16 clocks of the Z80, that is 240 / 7 of the 68000
+        const int ticks = p.part / 240;
+        p.part %= 240;
         int32_t sum = 0;
         for (int c = 0; c < 4; c++) {
             const int32_t v = level[p.volume[c]];
@@ -76,3 +76,5 @@ void psg_run(int32_t *out, int n)
         out[1] += v;
     }
 }
+
+void psg_state(void (*part)(void *p, size_t n)) { part(&p, sizeof p); }

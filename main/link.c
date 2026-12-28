@@ -6,20 +6,24 @@
 //   picture | lcd          @d base64... lines, then @ok size crc: width, height (2 bytes each), RGB565
 //   pad buttons ms         hold these (PAD_ of md.h, BUTTON_MENU)
 //   wire pin ms            pulls a button's pin low, as if it were wired to GND
+//   battery                its voltage in the last 20 minutes, each second (battery_history)
 //   tap x y ms             a finger on the LCD
 //   ls path | get path     of the SD card, from its root
 //   run path               a game from the card
 //   set name value         a setting, by its name in the settings file
 //   reset
+//   resume                 start afresh, as when USB is unplugged, and go on with the game
 //   profile                where the game's core is, 20000 times (main/profile.h)
 // Anything wrong: @error why
 #include "link.h"
+#include "battery.h"
 #include "board.h"
 #include "buttons.h"
 #include "display.h"
 #include "machine.h"
 #include "md.h"
 #include "profile.h"
+#include "resume.h"
 #include "settings.h"
 #include "storage.h"
 #include "ui.h"
@@ -117,7 +121,7 @@ static const char *command(const char *line)        // NULL: done, and answered
     if (sscanf(line, "load %u %lu", &size, &crc) == 2) {
         uint8_t *file = receive(size, crc);
         if (!file) return bad;
-        const char *problem = machine_insert(file, size, "");
+        const char *problem = machine_insert(file, size, "", "", NULL);
         if (problem) return problem;
         ui_close_menu();
     } else if (sscanf(line, "put %u %lu %n", &size, &crc, &at) == 2 && at) {
@@ -150,6 +154,11 @@ static const char *command(const char *line)        // NULL: done, and answered
         while (i < SETTINGS_COUNT && strcmp(settings_info[i].key, name)) i++;
         if (i == SETTINGS_COUNT) return "no such setting";
         setting_set(i, n);
+    } else if (!strcmp(line, "battery")) {
+        send(buffer, battery_history((int16_t *)buffer) * 2);
+        return NULL;
+    } else if (!strcmp(line, "resume")) {
+        resume_test();
     } else if (!strcmp(line, "reset")) {
         machine_reset();
     } else if (!strcmp(line, "picture")) {

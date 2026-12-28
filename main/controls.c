@@ -65,7 +65,7 @@ static void add(int x, int y, int grey, int a)
     x -= area.x;
     y -= area.y;
     if (x < 0 || y < 0 || x >= area.w || y >= area.h || a <= 0) return;
-    uint32_t *p = &out[(area.w - 1 - x) * area.h + y];
+    uint32_t *p = &out[x * area.h + area.h - 1 - y];
     const int under = (*p >> 24) * (255 - a) / 255, all = a + under;
     const int c = (grey * a + (int)(*p & 255) * under) / all;
     *p = (uint32_t)all << 24 | c << 16 | c << 8 | c;

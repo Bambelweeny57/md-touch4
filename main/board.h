@@ -18,6 +18,8 @@
 #define PIN_I2S_BCLK    12
 #define PIN_I2S_WS      10
 #define PIN_I2S_DOUT    9
+#define PIN_BATTERY     20          // its voltage / 3
+
 #define PIN_AMPLIFIER   53          // high = on
 
 // microSD, SDMMC slot 0

@@ -1,11 +1,14 @@
 #include "ui.h"
 #include "audio.h"
+#include "battery.h"
+#include "battery_level.h"
 #include "buttons.h"
 #include "controls.h"
 #include "display.h"
 #include "machine.h"
 #include "md.h"
 #include "menu.h"
+#include "resume.h"
 #include "settings.h"
 #include "storage.h"
 #include "touch.h"
@@ -119,7 +122,7 @@ static void save_settings(void)
     else ESP_LOGW(TAG, "settings not saved");
 }
 
-static const char *load(const char *path)
+static const char *load(const char *path, const uint8_t *state)      // state: to go on from, or NULL
 {
     const int64_t start = esp_timer_get_time();
     const int f = open(path, O_RDONLY);
@@ -133,7 +136,7 @@ static const char *load(const char *path)
         char save[300];
         const char *dot = strrchr(path, '.');
         snprintf(save, sizeof save, "%.*s.srm", dot ? (int)(dot - path) : (int)strlen(path), path);
-        problem = machine_insert(file, st.st_size, save);
+        problem = machine_insert(file, st.st_size, save, path, state);
         file = NULL;                            // it is not ours any more
     }
     free(file);
@@ -153,7 +156,7 @@ static void load_chosen(void)
 {
     char path[512];
     const char *problem = "That name is too long";
-    if (menu_path(&menu, path, sizeof path)) problem = load(path);
+    if (menu_path(&menu, path, sizeof path)) problem = load(path, NULL);
     menu_loaded(&menu, problem);
 }
 
@@ -164,6 +167,16 @@ static void draw_readout(void)
     gfx_t g = { readout, READOUT_W, READOUT_H };
     gfx_fill(&g, (rect_t){ 0, 0, READOUT_W, READOUT_H }, 0);
     gfx_text(&g, (rect_t){ 0, 0, READOUT_W, READOUT_H }, FONT_SMALL, ALIGN_CENTRE, 0xffffff, machine_speed());
+}
+
+static void see_battery(void)
+{
+    static int polls;
+    if (polls++ % (1000 / POLL_MS)) return;
+    bool charging;
+    battery_measure();
+    const int percent = battery_level(&charging);
+    menu_battery(&menu, percent, charging);
 }
 
 // ---- The task
@@ -241,7 +254,7 @@ static void ui_task(void *arg)
         if (press_polls > 0) { press_polls--; from_pc = press_buttons; }
         machine_set_pad(buttons | use_buttons(buttons_read() | from_pc));
         if (wanted) {
-            wanted_problem = files_kind_of(wanted) == FILE_GAME ? load(wanted) : "not a game";
+            wanted_problem = files_kind_of(wanted) == FILE_GAME ? load(wanted, NULL) : "not a game";
             close_menu |= !wanted_problem;
             wanted = NULL;
         }
@@ -259,6 +272,7 @@ static void ui_task(void *arg)
             machine_save();
         }
         draw_readout();
+        see_battery();
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));
     }
 }
@@ -303,6 +317,10 @@ void ui_start(void)
 {
     // Nothing to play yet: begin with the list of games
     menu_games(&menu, STORAGE_ROOT, GAMES_FOLDER, check_card());
-    machine_pause(true);
+    const uint8_t *state;
+    const char *path = menu.no_card ? NULL : resume_look(&state);
+    if (path && !load(path, state)) menu.view = MENU_CLOSED;
+    machine_pause(menu_pauses(&menu));
+    resume_start();
     xTaskCreatePinnedToCore(ui_task, "ui", 8192, NULL, 4, NULL, 0);
 }

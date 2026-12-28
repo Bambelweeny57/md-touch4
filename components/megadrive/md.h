@@ -71,6 +71,7 @@ typedef struct {
     bool eeprom;                // it is serial memory: eeprom.c
     uint8_t bank[8];            // 512 KB each, of large cartridges
 
+    // From here on not part of a saved state
     uint16_t *frame;            // where to draw: MD_W x MD_H, or NULL
     int width, height;          // of the picture in this frame
     int16_t sound[2 * SOUND_MAX];
@@ -99,7 +100,19 @@ void sound_set_player(void (*wait)(void), void (*start)(void));
 int sound_play(int16_t *out);                               // how many pairs
 int md_sound_rate_set(double frames_per_second, int rate);  // how quick frames are shown, and the DAC's rate
 
+// The state of a running game, between two frames: all but the ROM and the battery memory. Only for this same build and game.
+// The sound chips are a part of their own, for where another core plays them. Each returns its size; to or from NULL: only that
+size_t md_state_save(uint8_t *to);
+size_t md_state_load(const uint8_t *from);                  // after md_insert
+size_t md_sound_state_save(uint8_t *to);
+size_t md_sound_state_load(const uint8_t *from);
+
 // Inside: between the files
+typedef void (*md_part_t)(void *p, size_t n);               // called for each piece of the state
+void zbus_state(md_part_t part);
+void eeprom_state(md_part_t part);
+void sound_state(md_part_t part);
+void sound_chips_state(md_part_t part);
 uint32_t md_read16(uint32_t a);
 uint32_t md_read8(uint32_t a);
 void md_write16(uint32_t a, uint32_t v);

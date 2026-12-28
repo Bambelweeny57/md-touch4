@@ -53,7 +53,7 @@ int touch_read(touch_point_t *points)
     for (int i = 0; i < n; i++) {
         const uint8_t *p = d + 1 + 8 * i;
         const int x = p[1] | p[2] << 8, y = p[3] | p[4] << 8;
-        points[i] = (touch_point_t){ .id = p[0], .x = LCD_H - 1 - y, .y = x };
+        points[i] = (touch_point_t){ .id = p[0], .x = y, .y = LCD_W - 1 - x };
     }
     return n;
 }

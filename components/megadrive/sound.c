@@ -169,3 +169,17 @@ void sound_end_frame(int32_t frame_t)
     count = 0;
     if (start_player) start_player(); else md.sound_n = sound_play(md.sound);
 }
+
+void sound_state(md_part_t part)
+{
+    part(&timer, sizeof timer);
+    part(&rest, sizeof rest);
+}
+
+void sound_chips_state(md_part_t part)
+{
+    fm_state(part);
+    psg_state(part);
+    part(&position, sizeof position);
+    part(last, sizeof last);
+}
