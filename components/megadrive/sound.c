@@ -5,7 +5,7 @@
 #include "chips.h"
 #include "md.h"
 
-enum { LOG = 8192, CLOCKS = 144 };
+enum { LOG = 8192, CLOCKS = 144, BEFORE = 2 };
 typedef struct { uint16_t at; uint8_t what, reg, value; } event_t;     // at: sample; what: 0, 1 FM parts, 2 PSG
 
 static event_t logs[2][LOG];
@@ -21,8 +21,8 @@ static struct {
 } timer;
 
 static double step = 53267.0 / 48000;
-static double position;
-static int32_t last[2];         // the sample before the first
+static double position;         // of the next sample for the DAC, from the first of those kept
+static int32_t last[2 * BEFORE];    // the samples before the first: one for the DAC can begin in the frame before
 static void (*wait_player)(void), (*start_player)(void);
 
 int md_sound_rate_set(double fps, int rate)
@@ -42,7 +42,7 @@ void sound_reset(void)
     count = 0;
     rest = 0;
     position = 0;
-    last[0] = last[1] = 0;
+    memset(last, 0, sizeof last);
 }
 
 static int32_t sample_at(int32_t t) { return t < 0 ? 0 : (t + rest) / CLOCKS; }
@@ -109,14 +109,15 @@ void sound_psg_write(int32_t t, uint32_t v) { note(t, 2, 0, v); }
 // ---- Playing
 
 static struct { const event_t *events; int count, samples; } job;
-static int32_t mixed[2 * 1300];
+static int32_t mixed[2 * (1300 + BEFORE)];
 
 void sound_set_player(void (*wait)(void), void (*start)(void)) { wait_player = wait; start_player = start; }
 
 int sound_play(int16_t *out)
 {
-    int32_t *m = mixed + 2;             // before them, the last one of the frame before
-    memset(mixed, 0, (job.samples + 1) * 2 * sizeof *mixed);
+    int32_t *m = mixed + 2 * BEFORE;    // before them, the last ones of the frame before
+    memcpy(mixed, last, sizeof last);
+    memset(m, 0, (job.samples + 1) * 2 * sizeof *mixed);    // one more: rounding may touch it
     int at = 0;
     for (int i = 0; i <= job.count; i++) {
         int to = i < job.count ? job.events[i].at : job.samples;
@@ -130,13 +131,11 @@ int sound_play(int16_t *out)
         const event_t *e = &job.events[i];
         if (e->what == 2) psg_write(e->value); else fm_write(e->what, e->reg, e->value);
     }
-    mixed[0] = last[0];
-    mixed[1] = last[1];
     int n = 0;
     // Each sample for the DAC is the mean of what passes in its time: position counts from mixed[0]
     double p = position;
     const float s = step;
-    for (; p + step < job.samples && n < SOUND_MAX; p += step, n++) {
+    for (; p + step <= job.samples + BEFORE && n < SOUND_MAX; p += step, n++) {
         const int from = (int)p;
         const float part = p - from;
         for (int k = 0; k < 2; k++) {
@@ -147,10 +146,8 @@ int sound_play(int16_t *out)
             out[2 * n + k] = v > 32767 ? 32767 : v < -32768 ? -32768 : v;
         }
     }
-    position = p - job.samples;
-    if (position < 0) position = 0;
-    last[0] = mixed[2 * job.samples];
-    last[1] = mixed[2 * job.samples + 1];
+    position = p - job.samples;         // never below 0, as a step is less than BEFORE: nothing is lost between frames
+    memcpy(last, mixed + 2 * job.samples, sizeof last);
     return n;
 }
 
