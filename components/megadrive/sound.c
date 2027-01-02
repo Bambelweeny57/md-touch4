@@ -6,7 +6,7 @@
 #include "md.h"
 
 enum { LOG = 8192, CLOCKS = 144, BEFORE = 2 };
-typedef struct { uint16_t at; uint8_t what, reg, value; } event_t;     // at: sample; what: 0, 1 FM parts, 2 PSG
+typedef struct { uint16_t at; uint8_t what, reg, value; } event_t;     // at: sample; what: 0, 1 FM parts, 2 PSG, 3 FM reset
 
 static event_t logs[2][LOG];
 static event_t *events = logs[0];
@@ -98,6 +98,12 @@ void sound_fm_write(int32_t t, int port, uint32_t v)
     note(t, half, reg, v);
 }
 
+void sound_fm_reset(int32_t t)
+{
+    memset(&timer, 0, sizeof timer);
+    note(t, 3, 0, 0);
+}
+
 uint32_t sound_fm_status(int32_t t)
 {
     timers_to(sample_at(t));
@@ -129,7 +135,9 @@ int sound_play(int16_t *out)
         }
         if (i == job.count) break;
         const event_t *e = &job.events[i];
-        if (e->what == 2) psg_write(e->value); else fm_write(e->what, e->reg, e->value);
+        if (e->what == 3) fm_reset();
+        else if (e->what == 2) psg_write(e->value);
+        else fm_write(e->what, e->reg, e->value);
     }
     int n = 0;
     // Each sample for the DAC is the mean of what passes in its time: position counts from mixed[0]

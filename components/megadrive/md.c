@@ -137,7 +137,7 @@ static void set_zreset(uint32_t v)
 {
     zbus_run(md.cpu.t);
     const bool on = !(v & 1);
-    if (on && !md.zreset) zbus_reset();
+    if (on && !md.zreset) { zbus_reset(); sound_fm_reset(md.cpu.t); }     // one wire for both: games end their music with it
     md.zreset = on;
 }
 
