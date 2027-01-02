@@ -21,6 +21,7 @@ reference other emulators and docs, no copied cores. Games are the user's own an
 - Core 1 runs `md_frame`. Core 0: show task (PPA turns and doubles the picture, 7 ms with the controls), sound task (plays the
   frame's list of FM/PSG writes, 2-6 ms), touch/menu, PC link. Show has the higher priority: it lets the next frame begin.
 - A game takes 7-13 ms of the 16.7 on core 1. Tested 2026-12-27: no late frames, no sound gaps, also in the heavy ones.
+- The Z80's reset line resets the FM chip too (`sound_fm_reset`, 2027-01-02): games end their music with it. Without it Turbo OutRun's last note stayed on. Not yet flashed to the handheld.
 - Saves: `<game>.srm` next to the game, written when the menu opens or the game changes. Settings: `/sd/md-touch4.cfg`.
 
 ## Handheld (the user's plan, 2026-12-27): stripboard first, then a PCB on the 40 pin header, in a 3D printed shell

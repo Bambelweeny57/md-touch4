@@ -143,6 +143,7 @@ void zbus_write(uint32_t a, uint32_t v);
 
 void sound_init(void);
 void sound_reset(void);
+void sound_fm_reset(int32_t t);          // the FM chip alone
 void sound_fm_write(int32_t t, int port, uint32_t v);
 uint32_t sound_fm_status(int32_t t);
 void sound_psg_write(int32_t t, uint32_t v);
